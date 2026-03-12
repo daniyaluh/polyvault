@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { cn, formatPrice, formatFileSize } from "@/lib/utils";
+import { WishlistButton } from "@/components/shared/WishlistButton";
 import type { Asset } from "@/types";
 
 interface AssetCardProps {
@@ -46,6 +47,11 @@ export function AssetCard({ asset, index = 0 }: AssetCardProps) {
               Featured
             </span>
           )}
+
+          {/* Wishlist heart */}
+          <div className="absolute right-3 bottom-3 rounded-full bg-background/80 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity">
+            <WishlistButton assetId={asset.id} />
+          </div>
         </div>
 
         {/* Info */}

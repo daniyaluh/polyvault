@@ -140,20 +140,22 @@ create table public.purchases (
   id                       uuid primary key default uuid_generate_v4(),
   user_id                  uuid not null references public.user_profiles(id) on delete cascade,
   asset_id                 uuid not null references public.assets(id) on delete restrict,
-  stripe_payment_intent_id text not null unique,
+  stripe_payment_intent_id text not null,
   amount_cents             integer not null,
   currency                 text not null default 'usd',
   status                   public.purchase_status not null default 'pending',
   download_count           integer not null default 0,
   max_downloads            integer not null default 5,
   expires_at               timestamptz,                -- optional expiry for download links
-  created_at               timestamptz not null default now()
+  created_at               timestamptz not null default now(),
+  unique (user_id, asset_id)
 );
 
 -- Indexes
 create index idx_purchases_user   on public.purchases (user_id);
 create index idx_purchases_asset  on public.purchases (asset_id);
 create index idx_purchases_status on public.purchases (status);
+create index idx_purchases_pi     on public.purchases (stripe_payment_intent_id);
 
 -- RLS
 alter table public.purchases enable row level security;

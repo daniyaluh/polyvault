@@ -5,8 +5,10 @@ import { getStripeServer } from "@/lib/stripe/server";
 /**
  * POST /api/checkout
  *
- * Creates a Stripe Checkout Session for a single asset.
- * Body: { assetId: string }
+ * Creates a Stripe Checkout Session for one or more assets.
+ * Body: { assetIds: string[] }
+ *
+ * Backwards-compatible: also accepts { assetId: string } for single-item.
  */
 export async function POST(request: Request) {
   const supabase = await createServerSupabaseClient();
@@ -20,17 +22,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { assetId } = (await request.json()) as { assetId: string };
+  const body = await request.json();
+  const assetIds: string[] = body.assetIds ?? (body.assetId ? [body.assetId] : []);
 
-  // Fetch asset
-  const { data: asset, error } = await supabase
+  if (assetIds.length === 0) {
+    return NextResponse.json({ error: "No assets specified" }, { status: 400 });
+  }
+
+  // Fetch all assets
+  const { data: assets, error } = await supabase
     .from("assets")
     .select("id, name, price_cents, preview_url")
-    .eq("id", assetId)
-    .single();
+    .in("id", assetIds);
 
-  if (error || !asset) {
-    return NextResponse.json({ error: "Asset not found" }, { status: 404 });
+  if (error || !assets || assets.length === 0) {
+    return NextResponse.json({ error: "Assets not found" }, { status: 404 });
   }
 
   // Resolve or create Stripe customer
@@ -57,31 +63,31 @@ export async function POST(request: Request) {
       .eq("id", user.id);
   }
 
-  // Create Checkout Session
+  // Create Checkout Session with one line item per asset
   const origin = new URL(request.url).origin;
+
+  const line_items = assets.map((asset) => ({
+    price_data: {
+      currency: "usd",
+      unit_amount: asset.price_cents,
+      product_data: {
+        name: asset.name,
+        images: asset.preview_url ? [`${origin}${asset.preview_url}`] : [],
+      },
+    },
+    quantity: 1,
+  }));
 
   const session = await stripe.checkout.sessions.create({
     customer: customerId,
     mode: "payment",
-    line_items: [
-      {
-        price_data: {
-          currency: "usd",
-          unit_amount: asset.price_cents,
-          product_data: {
-            name: asset.name,
-            images: asset.preview_url ? [`${origin}${asset.preview_url}`] : [],
-          },
-        },
-        quantity: 1,
-      },
-    ],
+    line_items,
     metadata: {
-      asset_id: asset.id,
+      asset_ids: JSON.stringify(assets.map((a) => a.id)),
       user_id: user.id,
     },
-    success_url: `${origin}/asset/${asset.id}?checkout=success`,
-    cancel_url: `${origin}/asset/${asset.id}?checkout=cancelled`,
+    success_url: `${origin}/dashboard?checkout=success`,
+    cancel_url: `${origin}/cart?checkout=cancelled`,
   });
 
   return NextResponse.json({ url: session.url });

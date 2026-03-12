@@ -71,8 +71,6 @@ export async function GET(
     .update({ download_count: purchase.download_count + 1 })
     .eq("id", purchase.id);
 
-  return NextResponse.json({
-    url: downloadUrl,
-    filename: `${asset.name}.${asset.format}`,
-  });
+  // Redirect so the browser downloads the file directly
+  return NextResponse.redirect(downloadUrl);
 }

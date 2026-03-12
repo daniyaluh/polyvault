@@ -30,34 +30,51 @@ export async function POST(request: Request) {
   if (event.type === "checkout.session.completed") {
     const session = event.data.object as Stripe.Checkout.Session;
 
-    const assetId = session.metadata?.asset_id;
     const userId = session.metadata?.user_id;
 
-    if (!assetId || !userId) {
+    // Support both multi-asset (asset_ids JSON array) and legacy single-asset (asset_id)
+    let assetIds: string[] = [];
+    if (session.metadata?.asset_ids) {
+      try {
+        assetIds = JSON.parse(session.metadata.asset_ids);
+      } catch {
+        console.error("Failed to parse asset_ids metadata", session.id);
+      }
+    } else if (session.metadata?.asset_id) {
+      assetIds = [session.metadata.asset_id];
+    }
+
+    if (assetIds.length === 0 || !userId) {
       console.error("Missing metadata in checkout session", session.id);
       return NextResponse.json({ received: true });
     }
 
     const supabase = await createAdminClient();
+    const paymentIntentId = session.payment_intent as string;
 
-    // Idempotency: skip if purchase already exists
+    // Idempotency: skip if any purchase with this payment intent already exists
     const { data: existing } = await supabase
       .from("purchases")
       .select("id")
-      .eq("stripe_payment_intent_id", session.payment_intent as string)
-      .single();
+      .eq("stripe_payment_intent_id", paymentIntentId)
+      .limit(1);
 
-    if (!existing) {
-      await supabase.from("purchases").insert({
+    if (!existing || existing.length === 0) {
+      // Split total evenly or attribute full amount to each (total for reporting)
+      const perAssetCents = Math.round((session.amount_total ?? 0) / assetIds.length);
+
+      const rows = assetIds.map((assetId) => ({
         user_id: userId,
         asset_id: assetId,
-        stripe_payment_intent_id: session.payment_intent as string,
-        amount_cents: session.amount_total ?? 0,
+        stripe_payment_intent_id: paymentIntentId,
+        amount_cents: perAssetCents,
         currency: session.currency ?? "usd",
         status: "completed",
         download_count: 0,
         max_downloads: 5,
-      });
+      }));
+
+      await supabase.from("purchases").insert(rows);
     }
   }
 

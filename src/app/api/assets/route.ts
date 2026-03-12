@@ -6,8 +6,8 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
 
   const filters: GalleryFilters = {
-    category: searchParams.get("category") as GalleryFilters["category"] ?? undefined,
-    format: searchParams.get("format") as GalleryFilters["format"] ?? undefined,
+    category: searchParams.get("category") ?? undefined,
+    format: searchParams.get("format") ?? undefined,
     search: searchParams.get("search") ?? undefined,
     sortBy: (searchParams.get("sortBy") as GalleryFilters["sortBy"]) ?? "newest",
     page: parseInt(searchParams.get("page") ?? "1", 10),
@@ -28,7 +28,9 @@ export async function GET(request: Request) {
     query = query.eq("format", filters.format);
   }
   if (filters.search) {
-    query = query.ilike("name", `%${filters.search}%`);
+    // Search by name, description, and tags using OR
+    const term = `%${filters.search}%`;
+    query = query.or(`name.ilike.${term},description.ilike.${term},tags.cs.{${filters.search.toLowerCase()}}`);
   }
   if (filters.minPrice !== undefined) {
     query = query.gte("price_cents", filters.minPrice);

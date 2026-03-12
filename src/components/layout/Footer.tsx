@@ -1,7 +1,12 @@
+"use client";
+
 import Link from "next/link";
 import { Box } from "lucide-react";
+import { useCategories } from "@/hooks/useCategories";
 
 export function Footer() {
+  const { categories } = useCategories();
+
   return (
     <footer className="border-t border-border bg-card/50">
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
@@ -15,7 +20,7 @@ export function Footer() {
               </span>
             </Link>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              Premium 3D assets & VFX for creative professionals.
+              Premium digital assets for creative professionals.
             </p>
           </div>
 
@@ -24,9 +29,13 @@ export function Footer() {
             <h4 className="mb-3 text-sm font-semibold">Browse</h4>
             <ul className="space-y-2 text-sm text-muted-foreground">
               <li><Link href="/gallery" className="hover:text-foreground transition-colors">All Assets</Link></li>
-              <li><Link href="/gallery?category=3d-model" className="hover:text-foreground transition-colors">3D Models</Link></li>
-              <li><Link href="/gallery?category=vfx-filter" className="hover:text-foreground transition-colors">VFX Filters</Link></li>
-              <li><Link href="/gallery?category=texture" className="hover:text-foreground transition-colors">Textures</Link></li>
+              {categories.slice(0, 5).map((cat) => (
+                <li key={cat.slug}>
+                  <Link href={`/gallery?category=${cat.slug}`} className="hover:text-foreground transition-colors">
+                    {cat.name}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
 

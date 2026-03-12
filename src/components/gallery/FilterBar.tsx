@@ -1,21 +1,14 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import type { AssetCategory, AssetFormat, GalleryFilters } from "@/types";
+import type { GalleryFilters } from "@/types";
+import { useCategories } from "@/hooks/useCategories";
 
 interface FilterBarProps {
   filters: GalleryFilters;
   onFilterChange: (filters: Partial<GalleryFilters>) => void;
   className?: string;
 }
-
-const categories: { value: AssetCategory | "all"; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "3d-model", label: "3D Models" },
-  { value: "vfx-filter", label: "VFX Filters" },
-  { value: "texture", label: "Textures" },
-  { value: "hdri", label: "HDRI" },
-];
 
 const sortOptions = [
   { value: "newest", label: "Newest" },
@@ -25,31 +18,39 @@ const sortOptions = [
 ] as const;
 
 export function FilterBar({ filters, onFilterChange, className }: FilterBarProps) {
+  const { categories } = useCategories();
+
   return (
     <div className={cn("flex flex-wrap items-center gap-3", className)}>
-      {/* Category pills */}
-      <div className="flex items-center gap-1.5 rounded-lg bg-secondary/50 p-1">
+      {/* Category pills — dynamic from DB */}
+      <div className="flex items-center gap-1.5 rounded-lg bg-secondary/50 p-1 overflow-x-auto">
+        <button
+          onClick={() => onFilterChange({ category: undefined })}
+          className={cn(
+            "rounded-md px-3 py-1.5 text-xs font-medium transition-all whitespace-nowrap",
+            !filters.category
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
+          )}
+        >
+          All
+        </button>
         {categories.map((cat) => {
-          const active =
-            cat.value === "all"
-              ? !filters.category
-              : filters.category === cat.value;
+          const active = filters.category === cat.slug;
           return (
             <button
-              key={cat.value}
+              key={cat.slug}
               onClick={() =>
-                onFilterChange({
-                  category: cat.value === "all" ? undefined : (cat.value as AssetCategory),
-                })
+                onFilterChange({ category: cat.slug })
               }
               className={cn(
-                "rounded-md px-3 py-1.5 text-xs font-medium transition-all",
+                "rounded-md px-3 py-1.5 text-xs font-medium transition-all whitespace-nowrap",
                 active
                   ? "bg-primary text-primary-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
-              {cat.label}
+              {cat.name}
             </button>
           );
         })}

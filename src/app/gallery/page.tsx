@@ -1,68 +1,48 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense } from "react";
 import { FilterBar } from "@/components/gallery/FilterBar";
 import { AssetGrid } from "@/components/gallery/AssetGrid";
-import type { Asset, GalleryFilters } from "@/types";
+import { useAssets } from "@/hooks/useAssets";
+import type { GalleryFilters } from "@/types";
+import { Loader2, ChevronLeft, ChevronRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useRef } from "react";
 
-// Placeholder data — replace with Supabase fetch
-const DEMO_ASSETS: Asset[] = [
-  {
-    id: "1",
-    slug: "mech-suit-alpha",
-    name: "Mech Suit Alpha",
-    description: "High-poly mech suit with PBR materials, optimised for Unreal Engine 5.",
-    category: "3d-model",
-    format: "glb",
-    license: "commercial",
-    price_cents: 4900,
-    preview_url: "/placeholder/thumb-1.jpg",
-    model_preview_url: "/placeholder/mech.glb",
-    file_key: "assets/full/mech-suit-alpha.glb",
-    file_size_bytes: 52_428_800,
-    poly_count: 256_000,
-    tags: ["mech", "sci-fi", "unreal"],
-    is_featured: true,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  },
-  {
-    id: "2",
-    slug: "neon-bloom-vfx",
-    name: "Neon Bloom VFX Pack",
-    description: "12 cinematic bloom & glow transitions for post-production.",
-    category: "vfx-filter",
-    format: "mov",
-    license: "personal",
-    price_cents: 1900,
-    preview_url: "/placeholder/thumb-2.jpg",
-    video_preview_url: "/placeholder/neon-bloom.mp4",
-    file_key: "assets/full/neon-bloom-pack.zip",
-    file_size_bytes: 204_800_000,
-    tags: ["neon", "bloom", "glow"],
-    is_featured: false,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  },
-];
+function GalleryContent() {
+  const searchParams = useSearchParams();
+  const initialCategory = searchParams.get("category") ?? undefined;
+  const initialSearch = searchParams.get("search") ?? undefined;
+  const initialSort = (searchParams.get("sortBy") as GalleryFilters["sortBy"]) ?? undefined;
 
-export default function GalleryPage() {
-  const [filters, setFilters] = useState<GalleryFilters>({});
+  const { data, loading, error, filters, updateFilters } = useAssets({
+    category: initialCategory,
+    search: initialSearch,
+    sortBy: initialSort,
+  });
+
+  // Sync URL params on change
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    // When URL search params change externally (e.g., from nav links), apply them
+    const cat = searchParams.get("category") ?? undefined;
+    const q = searchParams.get("search") ?? undefined;
+    if (cat !== filters.category || q !== filters.search) {
+      updateFilters({ category: cat, search: q });
+    }
+  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleFilterChange = (patch: Partial<GalleryFilters>) => {
-    setFilters((prev) => ({ ...prev, ...patch }));
+    updateFilters(patch);
   };
 
-  // Client-side filtering (swap with server-side Supabase query later)
-  const filtered = DEMO_ASSETS.filter((a) => {
-    if (filters.category && a.category !== filters.category) return false;
-    if (filters.search) {
-      const q = filters.search.toLowerCase();
-      if (!a.name.toLowerCase().includes(q) && !a.tags.some((t) => t.includes(q)))
-        return false;
-    }
-    return true;
-  });
+  const page = filters.page ?? 1;
+  const totalPages = data ? Math.ceil(data.total / (filters.limit ?? 20)) : 1;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
@@ -79,7 +59,63 @@ export default function GalleryPage() {
         className="mb-8"
       />
 
-      <AssetGrid assets={filtered} />
+      {loading && (
+        <div className="flex items-center justify-center py-24">
+          <Loader2 className="h-6 w-6 animate-spin text-primary" />
+        </div>
+      )}
+
+      {error && (
+        <div className="flex flex-col items-center justify-center py-24 text-center">
+          <p className="text-sm text-destructive">{error}</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Make sure Supabase is configured and the schema has been applied.
+          </p>
+        </div>
+      )}
+
+      {!loading && !error && data && <AssetGrid assets={data.data} />}
+
+      {/* Pagination */}
+      {data && data.total > 0 && (
+        <div className="mt-8 flex items-center justify-center gap-4">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => updateFilters({ page: page - 1 })}
+          >
+            <ChevronLeft className="mr-1 h-4 w-4" />
+            Previous
+          </Button>
+          <span className="text-sm text-muted-foreground">
+            Page {page} of {totalPages} — {data.total} asset{data.total !== 1 && "s"}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!data.hasMore}
+            onClick={() => updateFilters({ page: page + 1 })}
+          >
+            Next
+            <ChevronRight className="ml-1 h-4 w-4" />
+          </Button>
+        </div>
+      )}
     </div>
+  );
+}
+
+export default function GalleryPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex items-center justify-center py-24">
+          <Loader2 className="h-6 w-6 animate-spin text-primary" />
+        </div>
+      }
+    >
+      <GalleryContent />
+    </Suspense>
   );
 }

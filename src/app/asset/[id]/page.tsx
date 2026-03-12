@@ -1,9 +1,16 @@
 import { notFound } from "next/navigation";
 import { DynamicAssetViewer } from "@/components/canvas/DynamicAssetViewer";
+import { PurchaseButton } from "@/components/shared/PurchaseButton";
 import { PriceTag } from "@/components/shared/PriceTag";
 import { VFXPlayer } from "@/components/shared/VFXPlayer";
+import { ImageCarousel } from "@/components/shared/ImageCarousel";
+import { WishlistButton } from "@/components/shared/WishlistButton";
+import { AddToCartButton } from "@/components/shared/AddToCartButton";
 import { formatFileSize } from "@/lib/utils";
-import { Download, ShieldCheck, Tag } from "lucide-react";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { ShieldCheck, Tag } from "lucide-react";
+import Image from "next/image";
+import type { Asset } from "@/types";
 
 function ViewerSkeleton() {
   return (
@@ -11,31 +18,16 @@ function ViewerSkeleton() {
   );
 }
 
-// TODO: Replace with real Supabase query
-async function getAsset(id: string) {
-  // Placeholder
-  const demo = {
-    id,
-    slug: "mech-suit-alpha",
-    name: "Mech Suit Alpha",
-    description:
-      "Highly detailed mech suit — 256K polys with PBR materials. Includes diffuse, normal, roughness, and metallic maps. Rigged for Unreal Engine 5 Mannequin skeleton.\n\nPerfect for AAA-quality cinematics, game assets, or architectural visualization.",
-    category: "3d-model" as const,
-    format: "glb" as const,
-    license: "commercial" as const,
-    price_cents: 4900,
-    preview_url: "/placeholder/thumb-1.jpg",
-    model_preview_url: "/placeholder/mech.glb",
-    video_preview_url: undefined as string | undefined,
-    file_key: "assets/full/mech-suit-alpha.glb",
-    file_size_bytes: 52_428_800,
-    poly_count: 256_000,
-    tags: ["mech", "sci-fi", "unreal", "pbr", "rigged"],
-    is_featured: true,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  };
-  return demo;
+async function getAsset(id: string): Promise<Asset | null> {
+  const supabase = await createServerSupabaseClient();
+  const { data, error } = await supabase
+    .from("assets")
+    .select("*")
+    .eq("id", id)
+    .single();
+
+  if (error || !data) return null;
+  return data as Asset;
 }
 
 interface PageProps {
@@ -66,7 +58,34 @@ export default async function AssetDetailPage({ params }: PageProps) {
             />
           )}
           {!is3D && !isVideo && (
-            <ViewerSkeleton />
+            <>
+              {asset.preview_images && asset.preview_images.length > 0 ? (
+                <ImageCarousel
+                  images={[asset.preview_url, ...asset.preview_images]}
+                  alt={asset.name}
+                />
+              ) : (
+                <div className="relative aspect-[4/3] overflow-hidden rounded-xl border border-border bg-muted">
+                  <Image
+                    src={asset.preview_url}
+                    alt={asset.name}
+                    fill
+                    className="object-cover"
+                    priority
+                  />
+                </div>
+              )}
+            </>
+          )}
+
+          {/* Extra images below 3D / video viewer */}
+          {(is3D || isVideo) && asset.preview_images && asset.preview_images.length > 0 && (
+            <div className="mt-4">
+              <ImageCarousel
+                images={[asset.preview_url, ...asset.preview_images]}
+                alt={asset.name}
+              />
+            </div>
           )}
         </div>
 
@@ -81,11 +100,14 @@ export default async function AssetDetailPage({ params }: PageProps) {
 
           <PriceTag cents={asset.price_cents} className="self-start text-lg" />
 
-          {/* Purchase CTA */}
-          <button className="flex items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98]">
-            <Download className="h-4 w-4" />
-            Purchase &amp; Download
-          </button>
+          {/* Action buttons */}
+          <div className="space-y-2">
+            <PurchaseButton assetId={asset.id} assetName={asset.name} />
+            <div className="flex gap-2">
+              <AddToCartButton asset={asset} className="flex-1" />
+              <WishlistButton assetId={asset.id} size="md" className="border border-border rounded-lg px-3" />
+            </div>
+          </div>
 
           {/* Metadata */}
           <div className="space-y-3 rounded-xl border border-border bg-card/50 p-4 text-sm">

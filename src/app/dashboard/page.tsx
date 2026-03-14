@@ -7,9 +7,19 @@ import { Separator } from "@/components/ui/separator";
 import { Download, Package, User, Library, Clock, Heart } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { CheckoutSuccessFinalizer } from "@/components/checkout/checkout-success-finalizer";
+import { getStripeServer } from "@/lib/stripe/server";
+import { fulfillCheckoutSession } from "@/lib/stripe/fulfillment";
 
-export default async function DashboardPage() {
+type DashboardSearchParams = {
+  checkout?: string;
+  session_id?: string;
+};
+
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams?: Promise<DashboardSearchParams>;
+}) {
   const supabase = await createServerSupabaseClient();
 
   const {
@@ -18,6 +28,44 @@ export default async function DashboardPage() {
 
   if (!user) {
     redirect("/auth/login");
+  }
+
+  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  const checkoutParam = resolvedSearchParams?.checkout;
+  const sessionIdParam = resolvedSearchParams?.session_id;
+
+  if (checkoutParam === "success") {
+    try {
+      const stripe = getStripeServer();
+      let candidateSessionId = sessionIdParam;
+
+      if (!candidateSessionId) {
+        const { data: profileForSession } = await supabase
+          .from("user_profiles")
+          .select("stripe_customer_id")
+          .eq("id", user.id)
+          .single();
+
+        const customerId = profileForSession?.stripe_customer_id;
+        if (customerId) {
+          const list = await stripe.checkout.sessions.list({ customer: customerId, limit: 10 });
+          const candidate = list.data.find(
+            (s) => s.payment_status === "paid" && s.metadata?.user_id === user.id
+          );
+          candidateSessionId = candidate?.id;
+        }
+      }
+
+      if (candidateSessionId) {
+        const session = await stripe.checkout.sessions.retrieve(candidateSessionId);
+        if (session.metadata?.user_id === user.id) {
+          await fulfillCheckoutSession(session);
+        }
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unknown error";
+      console.error("Dashboard checkout fulfillment fallback failed", message);
+    }
   }
 
   // Fetch profile
@@ -48,8 +96,6 @@ export default async function DashboardPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
-      <CheckoutSuccessFinalizer />
-
       {/* Profile header */}
       <div className="flex items-center gap-4 mb-8">
         <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">

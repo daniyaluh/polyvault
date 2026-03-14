@@ -92,7 +92,7 @@ export async function POST(request: Request) {
       asset_ids: JSON.stringify(assets.map((a) => a.id)),
       user_id: user.id,
     },
-    success_url: `${baseOrigin}/dashboard?checkout=success`,
+    success_url: `${baseOrigin}/dashboard?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${baseOrigin}/cart?checkout=cancelled`,
   });
 

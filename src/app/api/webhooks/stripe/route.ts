@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { getStripeServer, STRIPE_WEBHOOK_SECRET } from "@/lib/stripe/server";
-import { createAdminClient } from "@/lib/supabase/server";
+import { fulfillCheckoutSession } from "@/lib/stripe/fulfillment";
 import type Stripe from "stripe";
 
 /**
@@ -27,54 +27,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
   }
 
-  if (event.type === "checkout.session.completed") {
+  if (
+    event.type === "checkout.session.completed" ||
+    event.type === "checkout.session.async_payment_succeeded"
+  ) {
     const session = event.data.object as Stripe.Checkout.Session;
 
-    const userId = session.metadata?.user_id;
-
-    // Support both multi-asset (asset_ids JSON array) and legacy single-asset (asset_id)
-    let assetIds: string[] = [];
-    if (session.metadata?.asset_ids) {
-      try {
-        assetIds = JSON.parse(session.metadata.asset_ids);
-      } catch {
-        console.error("Failed to parse asset_ids metadata", session.id);
-      }
-    } else if (session.metadata?.asset_id) {
-      assetIds = [session.metadata.asset_id];
-    }
-
-    if (assetIds.length === 0 || !userId) {
-      console.error("Missing metadata in checkout session", session.id);
-      return NextResponse.json({ received: true });
-    }
-
-    const supabase = await createAdminClient();
-    const paymentIntentId = session.payment_intent as string;
-
-    // Idempotency: skip if any purchase with this payment intent already exists
-    const { data: existing } = await supabase
-      .from("purchases")
-      .select("id")
-      .eq("stripe_payment_intent_id", paymentIntentId)
-      .limit(1);
-
-    if (!existing || existing.length === 0) {
-      // Split total evenly or attribute full amount to each (total for reporting)
-      const perAssetCents = Math.round((session.amount_total ?? 0) / assetIds.length);
-
-      const rows = assetIds.map((assetId) => ({
-        user_id: userId,
-        asset_id: assetId,
-        stripe_payment_intent_id: paymentIntentId,
-        amount_cents: perAssetCents,
-        currency: session.currency ?? "usd",
-        status: "completed",
-        download_count: 0,
-        max_downloads: 5,
-      }));
-
-      await supabase.from("purchases").insert(rows);
+    const result = await fulfillCheckoutSession(session);
+    if (!result.ok) {
+      console.error("Checkout fulfillment skipped/failed", session.id, result.reason);
     }
   }
 

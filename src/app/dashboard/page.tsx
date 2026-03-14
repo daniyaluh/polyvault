@@ -7,6 +7,7 @@ import { Separator } from "@/components/ui/separator";
 import { Download, Package, User, Library, Clock, Heart } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { CheckoutSuccessFinalizer } from "@/components/checkout/checkout-success-finalizer";
 
 export default async function DashboardPage() {
   const supabase = await createServerSupabaseClient();
@@ -47,6 +48,8 @@ export default async function DashboardPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
+      <CheckoutSuccessFinalizer />
+
       {/* Profile header */}
       <div className="flex items-center gap-4 mb-8">
         <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">

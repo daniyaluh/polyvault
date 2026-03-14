@@ -13,6 +13,14 @@ import { getStripeServer } from "@/lib/stripe/server";
 export async function POST(request: Request) {
   const supabase = await createServerSupabaseClient();
 
+  const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  const forwardedProto = request.headers.get("x-forwarded-proto");
+  const forwardedHost = request.headers.get("x-forwarded-host");
+  const forwardedOrigin =
+    forwardedProto && forwardedHost ? `${forwardedProto}://${forwardedHost}` : null;
+  const requestOrigin = new URL(request.url).origin;
+  const baseOrigin = (configuredSiteUrl || forwardedOrigin || requestOrigin).replace(/\/$/, "");
+
   // Auth check
   const {
     data: { user },
@@ -64,15 +72,13 @@ export async function POST(request: Request) {
   }
 
   // Create Checkout Session with one line item per asset
-  const origin = new URL(request.url).origin;
-
   const line_items = assets.map((asset) => ({
     price_data: {
       currency: "usd",
       unit_amount: asset.price_cents,
       product_data: {
         name: asset.name,
-        images: asset.preview_url ? [`${origin}${asset.preview_url}`] : [],
+        images: asset.preview_url ? [`${baseOrigin}${asset.preview_url}`] : [],
       },
     },
     quantity: 1,
@@ -86,8 +92,8 @@ export async function POST(request: Request) {
       asset_ids: JSON.stringify(assets.map((a) => a.id)),
       user_id: user.id,
     },
-    success_url: `${origin}/dashboard?checkout=success`,
-    cancel_url: `${origin}/cart?checkout=cancelled`,
+    success_url: `${baseOrigin}/dashboard?checkout=success`,
+    cancel_url: `${baseOrigin}/cart?checkout=cancelled`,
   });
 
   return NextResponse.json({ url: session.url });

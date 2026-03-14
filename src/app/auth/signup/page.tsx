@@ -17,6 +17,12 @@ export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
+  function getAuthRedirectTo() {
+    const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+    const baseUrl = configuredSiteUrl || window.location.origin;
+    return `${baseUrl.replace(/\/$/, "")}/auth/callback`;
+  }
+
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
@@ -28,7 +34,7 @@ export default function SignupPage() {
       password,
       options: {
         data: { display_name: displayName || email.split("@")[0] },
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
+        emailRedirectTo: getAuthRedirectTo(),
       },
     });
 

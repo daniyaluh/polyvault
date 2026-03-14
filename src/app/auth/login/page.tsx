@@ -16,6 +16,12 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<"password" | "magic">("password");
 
+  function getAuthRedirectTo() {
+    const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+    const baseUrl = configuredSiteUrl || window.location.origin;
+    return `${baseUrl.replace(/\/$/, "")}/auth/callback`;
+  }
+
   async function handlePasswordLogin(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
@@ -42,7 +48,7 @@ export default function LoginPage() {
     const supabase = createClient();
     const { error } = await supabase.auth.signInWithOtp({
       email,
-      options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+      options: { emailRedirectTo: getAuthRedirectTo() },
     });
 
     if (error) {
